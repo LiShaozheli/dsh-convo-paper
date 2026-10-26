@@ -5,7 +5,7 @@ import zlib from 'node:zlib';
 import { decodeSessionBytes } from '../lib/zstd.mjs';
 import { buildConversation, renderTranscript } from '../lib/extract.mjs';
 import { extractClaims, cleanText } from '../lib/claims.mjs';
-import { titleSimilarity, formatGbt7714, normalizeTitle } from '../lib/refs.mjs';
+import { titleSimilarity, formatGbt7714, normalizeTitle, decideVerdict } from '../lib/refs.mjs';
 import { buildSkeleton, buildEvidenceTable, buildBibliography } from '../lib/build.mjs';
 
 /* ---------------------------------------------------------------- decoder */
@@ -77,6 +77,23 @@ test('normalizeTitle and similarity behave for English and Chinese', () => {
   assert.ok(titleSimilarity('Attention Is All You Need', 'attention is all you need') > 0.9);
   assert.ok(titleSimilarity('注意力机制综述', '注意力机制综述') > 0.9);
   assert.ok(titleSimilarity('Attention Is All You Need', 'Speech Separation') < 0.3);
+});
+
+test('a reordered title is not treated as the same paper', () => {
+  // Real case from the self-test: Crossref has "Is Attention All You Need?"
+  // (Mineault, 2025), a different work that shares every token with Vaswani's
+  // "Attention Is All You Need". Token order has to count.
+  const reordered = titleSimilarity('Attention Is All You Need', 'Is Attention All You Need?');
+  assert.ok(reordered < 0.85, `reordered ${reordered} must not reach the verified threshold`);
+  assert.ok(reordered > 0.6, 'but it should still look related');
+});
+
+test('decideVerdict refuses to verify a year conflict or a different DOI', () => {
+  assert.equal(decideVerdict({ score: 0.95 }), 'verified');
+  assert.equal(decideVerdict({ score: 0.95, yearConflict: true }), 'possible');
+  assert.equal(decideVerdict({ score: 0.95, doiMismatch: true }), 'possible');
+  assert.equal(decideVerdict({ score: 0.7 }), 'possible');
+  assert.equal(decideVerdict({ score: 0.4 }), 'rejected');
 });
 
 test('formatGbt7714 renders journal and preprint styles', () => {
