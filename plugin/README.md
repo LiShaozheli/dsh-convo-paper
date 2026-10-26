@@ -8,10 +8,12 @@ DeepSeek Harness 插件版：把对话整理成论文，并用确定性检索核
 | --- | --- |
 | `paper_extract` | 读会话日志，按说话人还原上下文，剔除系统注入 → `transcript.md` / `conversation.json` |
 | `paper_claims` | 提炼带出处的候选论点（id / 说话人 / 轮次 / 时间戳 / 建议章节）→ `claims.json` / `claims.md` |
-| `paper_build` | 组装论文骨架与证据对照表 → `paper-skeleton.md` / `evidence.md` |
+| `paper_build` | 组装论文初稿、骨架与证据对照表 → `paper.md` / `paper-skeleton.md` / `evidence.md` |
 | `paper_verify_refs` | 四源核验引用（Crossref / DataCite / OpenAlex / arXiv），DOI 反查 + 标题相似度 |
 | `paper_run` | 一步跑完 extract → claims → build |
-| `/paper` | 斜杠命令，等价于 `paper_run` |
+| `/paper` | 斜杠命令：默认整理**当前会话**，`--title <标题>`、`--out <目录>` 可选；命令后面的自由文字会被忽略 |
+
+`/paper` 的产物落在会话工作目录下的 `paper-work/`（会话本身就在 `paper-work` 里时直接写在该目录，不再套一层）。`paper.md` 是**可直接编辑的初稿**：每条判断带 `[Cn]` 出处锚点，`[n]` 只指向核验通过的文献。
 
 ## 安装
 
