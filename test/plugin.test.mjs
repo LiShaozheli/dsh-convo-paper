@@ -5,13 +5,13 @@ import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 
-import { apply, name as pluginName, inject } from '../plugin/dsh/index.js';
+import { apply, name as pluginName, inject, parsePaperArgs } from '../plugin/dsh/index.js';
 
 /* ------------------------------------------------------------- fixtures */
 
-function makeHome() {
+function makeHome(projectName = 'proj') {
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'dsh-cp-'));
-  const project = path.join(home, 'proj');
+  const project = path.join(home, projectName);
   fs.mkdirSync(project, { recursive: true });
   const dir = path.join(home, 'sessions', '--' + project.replace(/[\\/:]+/g, '-') + '--', 'session-test1');
   fs.mkdirSync(dir, { recursive: true });
@@ -206,4 +206,47 @@ test('apply survives a host that provides no commands service', () => {
   assert.doesNotThrow(() => apply(ctx));
   assert.deepEqual(tools.map((t) => t.name).sort(), ['paper_build', 'paper_claims', 'paper_extract', 'paper_run', 'paper_verify_refs']);
   assert.equal(commands.length, 0);
+});
+
+test('/paper parses its own flags and ignores free text', () => {
+  assert.deepEqual(parsePaperArgs('把当前对话总结成论文'), {
+    session: undefined,
+    out: undefined,
+    title: undefined,
+  });
+  assert.equal(parsePaperArgs('--out ./out-dir').out, './out-dir');
+  assert.equal(parsePaperArgs('--title 我的 论文').title, '我的 论文');
+  assert.equal(parsePaperArgs('abc123def').session, 'abc123def');
+  assert.equal(parsePaperArgs('').session, undefined);
+});
+
+test('paper_run writes an editable paper.md beside the skeleton', async () => {
+  const { home, project } = makeHome();
+  process.env.DSH_HOME = home;
+  delete process.env.DSH_SESSION_ID;
+  const { ctx, tools } = mockCtx();
+  apply(ctx);
+  const run = tools.find((t) => t.name === 'paper_run');
+  const result = await run.execute({ session: 'test1', title: '测试论文' });
+  assert.equal(result.ok, true);
+  const paper = path.join(project, 'paper-work', 'paper.md');
+  assert.ok(fs.existsSync(paper), 'paper.md should exist');
+  const text = fs.readFileSync(paper, 'utf8');
+  assert.match(text, /^# 测试论文/);
+  assert.match(text, /自动生成的初稿/);
+  assert.match(text, /\[C\d{3}/);
+  assert.ok(fs.existsSync(path.join(project, 'paper-work', 'paper-skeleton.md')));
+});
+
+test('a session already inside paper-work does not nest another one', async () => {
+  const { home, project } = makeHome('paper-work');
+  process.env.DSH_HOME = home;
+  delete process.env.DSH_SESSION_ID;
+  const { ctx, tools } = mockCtx();
+  apply(ctx);
+  const result = await tools.find((t) => t.name === 'paper_run').execute({});
+  assert.equal(result.ok, true);
+  assert.equal(result.out, project);
+  assert.ok(fs.existsSync(path.join(project, 'paper.md')));
+  assert.ok(!fs.existsSync(path.join(project, 'paper-work')), 'must not nest paper-work/paper-work');
 });

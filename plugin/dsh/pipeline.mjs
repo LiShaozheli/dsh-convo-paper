@@ -12,7 +12,7 @@ import { resolveSession } from './lib/sessions.mjs';
 import { loadConversation, renderTranscript } from './lib/extract.mjs';
 import { extractClaims, renderClaimsMarkdown } from './lib/claims.mjs';
 import { verifyAll } from './lib/refs.mjs';
-import { buildSkeleton, buildEvidenceTable, buildBibliography } from './lib/build.mjs';
+import { buildSkeleton, buildEvidenceTable, buildBibliography, buildDraft } from './lib/build.mjs';
 
 const ensure = (dir) => fs.mkdirSync(dir, { recursive: true });
 
@@ -23,10 +23,16 @@ function write(dir, name, content) {
   return file;
 }
 
-/** Where artifacts go: explicit `out`, else <session cwd>/paper-work. */
+/**
+ * Where artifacts go: explicit `out`, else <session cwd>/paper-work.
+ *
+ * A session already living in a directory called paper-work writes beside
+ * itself instead of nesting paper-work/paper-work.
+ */
 function resolveOut(explicit, cwd) {
   if (explicit) return path.resolve(explicit);
-  const base = cwd || process.cwd();
+  const base = path.resolve(cwd || process.cwd());
+  if (path.basename(base).toLowerCase() === 'paper-work') return base;
   return path.join(base, 'paper-work');
 }
 
@@ -106,7 +112,9 @@ export async function runBuild({ out, cwd, title } = {}) {
 
   const skeleton = buildSkeleton({ conversation: saved.conversation, claims, refs, title });
   const evidence = buildEvidenceTable({ conversation: saved.conversation, claims, refs });
+  const draft = buildDraft({ conversation: saved.conversation, claims, refs, title });
   const files = [
+    write(dir, 'paper.md', draft),
     write(dir, 'paper-skeleton.md', skeleton),
     write(dir, 'evidence.md', evidence),
   ];
@@ -149,14 +157,14 @@ export async function runVerifyRefs({ refs, out, cwd } = {}) {
   };
 }
 
-export async function runAll({ session, cwd, out, includeTools = false, perTurn = 6 } = {}) {
+export async function runAll({ session, cwd, out, title, includeTools = false, perTurn = 6 } = {}) {
   const extracted = await runExtract({ session, cwd, out, includeTools });
   // Each stage reports failures as values, so a one-shot run has to stop and
   // surface the failing stage instead of carrying on with an undefined out dir.
   if (extracted.ok === false) return { ...extracted, step: 'run', failedAt: 'extract' };
   const claims = await runClaims({ session, cwd, out: extracted.out, perTurn });
   if (claims.ok === false) return { ...claims, step: 'run', failedAt: 'claims', extracted };
-  const built = await runBuild({ out: extracted.out });
+  const built = await runBuild({ out: extracted.out, title });
   if (built.ok === false) return { ...built, step: 'run', failedAt: 'build', extracted, claims };
   return { ok: true, step: 'run', out: extracted.out, extracted, claims, built };
 }

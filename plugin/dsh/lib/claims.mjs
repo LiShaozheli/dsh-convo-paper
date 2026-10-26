@@ -29,15 +29,26 @@ const NOVELTY_MARKERS = [
 const USER_INTENT_MARKERS = ['我想要', '我希望', '我担心', '困扰', '问题是', '我觉得', '能不能', '有没有'];
 
 const MD_LINK = /\[([^\]]*)\]\([^)]*\)/g;
-const MD_EMPH = /(\*\*|__|\*|_|`|~~)/g;
+
+/**
+ * Strip markdown emphasis without eating punctuation that carries meaning.
+ * A bare `_` must survive inside `paper_extract` and `__init__`; only paired
+ * markers around a run of text are emphasis.
+ */
+export function stripEmphasis(text) {
+  return String(text)
+    .replace(/`([^`]*)`/g, '$1')
+    .replace(/\*\*([^*]+)\*\*/g, '$1')
+    .replace(/~~([^~]+)~~/g, '$1')
+    .replace(/(^|[\s(])\*([^*]+)\*(?=[\s).,，。:：;；]|$)/g, '$1$2')
+    .replace(/(^|[\s(])_([^_]+)_(?=[\s).,，。:：;；]|$)/g, '$1$2');}
 
 /** Strip markdown scaffolding so the extracted sentence reads like prose. */
 export function cleanText(text) {
-  return String(text)
+  return stripEmphasis(text)
     .replace(/```[\s\S]*?```/g, ' ')
     .replace(/<[^>]+>/g, ' ')
     .replace(MD_LINK, '$1')
-    .replace(MD_EMPH, '')
     .replace(/^\s{0,3}#{1,6}\s+/gm, '')
     .replace(/^\s{0,3}>\s?/gm, '')
     .replace(/^\s*(?:[-*+]|\d+[.)])\s+/gm, '')

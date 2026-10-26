@@ -10,6 +10,11 @@ import { buildSkeleton, buildEvidenceTable, buildBibliography } from '../lib/bui
 
 /* ---------------------------------------------------------------- decoder */
 
+test('cleanText keeps technical underscores and strips emphasis', () => {
+  assert.equal(cleanText('调用 paper_extract 和 __init__ 方法'), '调用 paper_extract 和 __init__ 方法');
+  assert.equal(cleanText('**加粗** 与 _斜体_'), '加粗 与 斜体');
+});
+
 test('decodes concatenated zstd frames (DSH session log layout)', () => {
   const line1 = JSON.stringify({ type: 'session', version: 4, cwd: 'C:\\work' }) + '\n';
   const line2 = JSON.stringify({ type: 'user/message', data: { content: [{ type: 'text', text: 'hi' }] } }) + '\n';

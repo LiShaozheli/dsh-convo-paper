@@ -135,3 +135,96 @@ export function buildBibliography(refs) {
   out.push('');
   return out.join('\n');
 }
+
+const STOPWORDS = new Set([
+  '一个', '这个', '那个', '我们', '你们', '他们', '可以', '需要', '应该', '因为', '所以',
+  '但是', '如果', '然后', '已经', '可能', '就是', '不是', '没有', '什么', '怎么', '这样',
+]);
+
+/** Cheap keyword line: frequent Chinese runs and Latin words across the claims. */
+function keywordsOf(claims, limit = 5) {
+  const freq = new Map();
+  const add = (word) => {
+    if (!word || STOPWORDS.has(word)) return;
+    freq.set(word, (freq.get(word) || 0) + 1);
+  };
+  for (const c of claims) {
+    const text = String(c.text || '');
+    for (const m of text.matchAll(/[\u4e00-\u9fa5]{2,4}/g)) add(m[0]);
+    for (const m of text.matchAll(/[A-Za-z][A-Za-z0-9-]{3,}/g)) add(m[0].toLowerCase());
+  }
+  const top = [...freq.entries()].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([w]) => w);
+  return top.length ? top.join('、') : '（待补）';
+}
+
+/**
+ * Editable first draft, not a skeleton.
+ *
+ * Deterministic on purpose: every paragraph names the claim it came from
+ * (`[Cn]`) and every citation marker (`[n]`) resolves to a reference the
+ * verifier accepted. A model — or the author — edits this into prose; the point
+ * is that the raw material arrives attributed and citable instead of invented.
+ */
+export function buildDraft({ conversation, claims, refs = [], title }) {
+  const kept = claims.filter((c) => c.status !== 'drop');
+  const verified = refs.filter((r) => r.verdict === 'verified');
+  const possible = refs.filter((r) => r.verdict === 'possible');
+  const citeIndex = new Map();
+  verified.forEach((r, i) => citeIndex.set(r.id || r.record?.doi || r.record?.title, i + 1));
+
+  const docTitle = title || conversation.meta?.title || '未命名论文';
+  const oneLine = (c) => String(c.text || '').replace(/\s+/g, ' ').trim();
+  const citeOf = (c) => (c.citeId && citeIndex.has(c.citeId) ? ` [${citeIndex.get(c.citeId)}]` : '');
+
+  const out = [];
+  out.push(`# ${docTitle}`);
+  out.push('');
+  out.push('> 自动生成的初稿：`[Cn]` 是这条判断在对话里的出处，`[n]` 指向文末已核实文献。可以直接编辑，也可以让模型继续润色。');
+  out.push('');
+
+  out.push('## 摘要');
+  out.push('');
+  const ranked = [...kept].sort((a, b) => (b.total || 0) - (a.total || 0)).slice(0, 3);
+  if (!ranked.length) out.push('（对话素材不足，摘要待补。）');
+  else out.push(ranked.map((c) => `${oneLine(c)} [${c.id}]${citeOf(c)}`).join(' '));
+  out.push('');
+  out.push(`**关键词**：${keywordsOf(kept)}`);
+  out.push('');
+
+  for (const section of SECTIONS) {
+    const list = kept.filter((c) => pickSection(c) === section.key);
+    out.push(`## ${section.key} ${section.title}`);
+    out.push('');
+    if (!list.length) {
+      out.push('（本节暂无可用素材：需要作者补写，或补充外部文献。）');
+      out.push('');
+      continue;
+    }
+    // Three claims to a paragraph reads like prose; one per line reads like a list.
+    for (let i = 0; i < list.length; i += 3) {
+      const chunk = list.slice(i, i + 3);
+      out.push(
+        chunk
+          .map((c) => `${oneLine(c)} [${c.id}·第${c.turn}轮·${c.role === 'user' ? '用户' : 'AI'}]${citeOf(c)}`)
+          .join(' '),
+      );
+      out.push('');
+    }
+  }
+
+  out.push('## 参考文献');
+  out.push('');
+  if (!verified.length) {
+    out.push('（尚无已核实文献。用 paper_verify_refs 核验后，只有 verdict=verified 的记录才能写进正文。）');
+  } else {
+    verified.forEach((r, i) => out.push(r.gbt7714.replace(/^\[\d+\]\s*/, `[${i + 1}] `)));
+  }
+  if (possible.length) {
+    out.push('');
+    out.push('<!-- 待人工核对（匹配度不足或年份/DOI 不符，暂不列入正式参考文献）：');
+    for (const r of possible) out.push(`  - ${r.record?.title || r.input?.title}（相似度 ${r.similarity}）${r.record?.doi || ''}`);
+    out.push('-->');
+  }
+  out.push('');
+  return out.join('\n');
+}

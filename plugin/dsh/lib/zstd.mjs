@@ -50,3 +50,27 @@ function decodeFrameAt(buf, starts, k) {
 export function readSessionFile(file) {
   return decodeSessionBytes(fs.readFileSync(file));
 }
+
+/**
+ * First line of a session log (the `session` header) without decoding the whole
+ * file: the header is its own frame and a session log can be megabytes.
+ */
+export function readSessionHeader(file, bytes = 65536) {
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(bytes);
+    const read = fs.readSync(fd, buf, 0, bytes, 0);
+    const slice = buf.subarray(0, read);
+    const start = slice.indexOf(MAGIC);
+    if (start === -1) return slice.toString('utf8').split('\n')[0];
+    const next = slice.indexOf(MAGIC, start + 4);
+    const end = next === -1 ? slice.length : next;
+    try {
+      return zlib.zstdDecompressSync(slice.subarray(start, end)).toString('utf8').split('\n')[0];
+    } catch {
+      return '';
+    }
+  } finally {
+    fs.closeSync(fd);
+  }
+}

@@ -45,7 +45,8 @@ function summarize(result) {
       .join('，')}）→ ${result.out}`;
   }
   if (result.step === 'build') {
-    return `骨架已生成：保留论点 ${result.keptClaims} 条，已核实文献 ${result.verifiedRefs} 条 → ${result.out}`;
+    const paper = (result.files || []).find((f) => String(f).endsWith('paper.md'));
+    return `初稿已生成：保留论点 ${result.keptClaims} 条，已核实文献 ${result.verifiedRefs} 条 → ${paper || result.out}（同目录还有 paper-skeleton.md / evidence.md / bibliography.md）`;
   }
   if (result.step === 'verify-refs') {
     return `核验 ${result.verdicts.length} 条：verified ${result.verified}｜possible ${result.possible}｜rejected ${result.rejected} → ${result.out}`;
@@ -58,6 +59,50 @@ function summarize(result) {
 
 function define(ctx, def) {
   return ctx.effect(() => ctx.tools.register(def), `${LABEL} ${def.name}`);
+}
+
+/**
+ * `/paper` arguments: an optional session id plus `--out <dir>` / `--title <text>`.
+ * Anything else the user types after the command (a sentence, an instruction)
+ * is ignored instead of being mistaken for a session id.
+ */
+export function parsePaperArgs(raw) {
+  const parts = String(raw || '').split(/\s+/).filter(Boolean);
+  let session;
+  let out;
+  let title;
+  for (let i = 0; i < parts.length; i++) {
+    const p = parts[i];
+    if (p === '--out' || p === '-o') {
+      out = parts[++i];
+      continue;
+    }
+    if (p === '--title' || p === '-t') {
+      title = parts.slice(i + 1).join(' ').replace(/^["'“”]+|["'“”]+$/g, '') || undefined;
+      break;
+    }
+    if (!session && /^(latest|current|session-[\w-]+|[\w-]{6,})$/i.test(p) && !/[\u4e00-\u9fa5]/.test(p)) session = p;
+  }
+  return { session, out, title };
+}
+
+/**
+ * The session that is running this command, straight from Cordis' agent
+ * context — the only reliable way to know "the current conversation" when
+ * other sessions (including subagents) were written a moment ago.
+ */
+function liveSession(invocation) {
+  const session = invocation?.agent?.session;
+  if (!session) return {};
+  return {
+    session: typeof session.id === 'string' ? session.id : undefined,
+    cwd:
+      typeof session.header?.cwd === 'string'
+        ? session.header.cwd
+        : typeof session.meta?.cwd === 'string'
+          ? session.meta.cwd
+          : undefined,
+  };
 }
 
 export function apply(ctx) {
@@ -185,16 +230,19 @@ export function apply(ctx) {
       () =>
         commands.register({
           name: 'paper',
-          description: '把当前（或指定）会话整理成论文骨架',
-          input: { hint: '[latest|<会话id>] [--out <目录>]' },
+          description: '把当前（或指定）会话整理成论文初稿',
+          input: { hint: '[<会话id>] [--out <目录>] [--title <标题>]' },
           handler: async (invocation) => {
             try {
-              const raw = String(invocation?.args ?? invocation?.input ?? invocation?.text ?? '').trim();
-              const parts = raw.split(/\s+/).filter(Boolean);
-              const session = parts[0] && parts[0] !== '--out' ? parts[0] : 'latest';
-              const outIdx = parts.indexOf('--out');
-              const out = outIdx >= 0 ? parts[outIdx + 1] : undefined;
-              const result = await runAll({ session, out });
+              const raw = String(invocation?.args ?? invocation?.rawInput ?? '').trim();
+              const parsed = parsePaperArgs(raw);
+              const live = liveSession(invocation);
+              const result = await runAll({
+                session: parsed.session || live.session || 'latest',
+                cwd: live.cwd,
+                out: parsed.out,
+                title: parsed.title,
+              });
               const text = summarize(result);
               // The host's command registry accepts exactly two result kinds —
               // `success` (optional text) and `error` (non-empty text). Anything
