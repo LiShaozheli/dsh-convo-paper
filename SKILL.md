@@ -5,7 +5,7 @@ description: 把一段 DSH 对话（或任意 AI 对话记录）整理成一篇�
 
 # convo-paper：对话 → 论文
 
-把"聊天记录"变成"论文"的关键不是排版，而是三件事：**谁的哪句话成了论点**、**哪条论点有证据**、**哪条引用是真的**。这个技能把这三件事做成可检查的流水线，成文由你（模型）负责。
+把"聊天记录"整理成"论文"，核心落在三件事：**谁的哪句话成了论点**、**哪条论点有证据**、**哪条引用是真的**。这个技能把这三件事做成可检查的流水线，成文由执行任务的模型负责。
 
 ## 铁律（先读）
 
@@ -95,9 +95,9 @@ node "$HOME/.dsh/skills/convo-paper/bin/convo-paper.mjs" run --session latest --
 | `paper_search` / `dsh-paper-search` 插件 | 20+ 学术源，含 PubMed、Semantic Scholar、CNKI 类中文源 |
 | `dsh-zotero` 插件 | 用户自己的 Zotero 文库（最可信：用户读过） |
 | `@copylee/dsh-academic` 技能 | 文献综述、引文核验 |
-| `convo-paper refs search` | Crossref / OpenAlex / arXiv 兜底（无需装任何插件） |
+| `convo-paper refs search` | Crossref / OpenAlex / arXiv 备选检索（无需装任何插件） |
 
-有插件就用插件检索，拿到 **DOI 或 arXiv ID**，再交给 4.2 做独立复核。这是"调用其他插件保证准确性"的落点：**检索可以靠插件，判定必须双源**。
+有插件就用插件检索，拿到 **DOI 或 arXiv ID**，再交给 4.2 做独立复核。这也是调用其他插件保证准确性的边界：**检索可以靠插件，判定必须双源**。
 
 **4.2 逐条核实。**
 
